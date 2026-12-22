@@ -1,0 +1,975 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>聞き棚</title>
+<meta name="description" content="書籍付属の音声などのMP3を、本や教材ごとに表紙つきでまとめ、好きな速さで聞けるアプリ。音源は端末の中にだけ保存されます。">
+<meta name="theme-color" content="#e9eeed" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101a1d" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="聞き棚">
+<style>
+:root{
+  --bg:#e9eeed; --paper:#fbfcfc; --ink:#15262b; --sub:#566a70; --line:#cfd9d8;
+  --accent:#0e5660; --on-accent:#fff; --soft:#dbe4e3; --mark:#c94f1c; --red:#b3261e;
+  --shadow:0 2px 5px rgba(12,38,44,.14),0 10px 24px rgba(12,38,44,.10);
+  --serif:"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP",serif;
+  --sans:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#101a1d; --paper:#19262a; --ink:#e4ecec; --sub:#9db0b4; --line:#2e3f44;
+    --accent:#7cc4cb; --on-accent:#0b2024; --soft:#26363a; --mark:#f08a55; --red:#ff9a8f;
+    --shadow:0 2px 6px rgba(0,0,0,.4);
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-text-size-adjust:100%}
+body{line-height:1.5;padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+body.editing{padding-bottom:calc(200px + env(safe-area-inset-bottom))}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+svg{display:block;fill:currentColor}
+main{max-width:920px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 16px 24px}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--sub);font-size:13px}
+.btn{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:0 14px;min-height:42px;font-size:14px;white-space:nowrap}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+.btn.danger{color:var(--red)}
+.btn:disabled{opacity:.4;cursor:default}
+.ib{border:0;background:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;padding:0}
+@media(hover:hover){.ib:hover,.row:hover{background:var(--soft)}.btn:not(.primary):hover{border-color:var(--sub)}}
+
+/* 棚 */
+.top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.top h1{font-family:var(--serif);font-size:26px;margin:0;flex:1;letter-spacing:.06em}
+.resume{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;border-radius:12px;background:var(--accent);color:var(--on-accent);padding:12px 16px 12px 12px;margin-bottom:22px}
+.resume .cover{width:54px;flex:none}
+.resume .t{flex:1;min-width:0}
+.resume b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.resume small{opacity:.85;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shelfhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:8px}
+.shelfhead select{border:0;background:none;min-height:40px;font-size:13px;color:var(--sub)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:26px 18px;align-items:end}
+.book{border:0;background:none;padding:0;text-align:left;min-width:0;display:block;width:100%}
+.book .name{font-weight:600;font-size:14px;margin-top:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:3em}
+.bar{height:3px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--mark)}
+/* 表紙：画像があればそのままの縦横比、無ければ題字だけの装丁 */
+.cover{display:block;width:100%;border-radius:3px;box-shadow:var(--shadow);overflow:hidden;background:var(--soft)}
+.cover img{display:block;width:100%;height:auto}
+.cover.sq{aspect-ratio:1}.cover.sq img{height:100%;object-fit:cover}
+.cover.made{aspect-ratio:5/7;color:#fff;position:relative;container-type:inline-size}
+.cover.made.sq{aspect-ratio:1}
+.cover.made span{position:absolute;top:9cqw;right:10cqw;bottom:9cqw;left:10cqw;writing-mode:vertical-rl;font-family:var(--serif);font-weight:600;font-size:12.5cqw;line-height:1.45;overflow:hidden;overflow-wrap:anywhere}
+.cover.made.sq span{font-size:24cqw}
+.cover.made::after{content:"";position:absolute;inset:0 auto 0 0;width:5%;background:rgba(0,0,0,.18)}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:44px 20px;text-align:center}
+.empty p{margin:0 auto 18px;max-width:30em}
+.empty .lead{font-family:var(--serif);font-size:20px;margin-bottom:8px}
+
+/* まとまり */
+.bk{display:grid;grid-template-columns:128px 1fr;gap:18px;margin:6px 0 20px;align-items:start}
+.bk h1{font-size:21px;line-height:1.4;margin:0 0 4px;overflow-wrap:anywhere}
+.bk .memo{white-space:pre-wrap;font-size:14px;margin:8px 0 0;overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.list{list-style:none;margin:0;padding:0;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.list li+li{border-top:1px solid var(--line)}
+.list .sec{background:var(--soft);font-weight:700;font-size:14px;padding:9px 14px;overflow-wrap:anywhere}
+.row{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;width:100%;min-height:56px;border:0;background:none;text-align:left;padding:8px 14px}
+.row .no{color:var(--sub);font-size:13px;text-align:center}
+.row .no svg{margin:auto}
+.row .nm{overflow-wrap:anywhere}
+.row.done .nm{color:var(--sub)}
+.row.cur{box-shadow:inset 4px 0 var(--mark)}
+.row.cur .nm{font-weight:700}.row.cur .no{color:var(--mark)}
+.row .bar{max-width:220px}
+.erow{display:grid;grid-template-columns:36px 1fr 44px;align-items:center;gap:4px;padding:5px 4px 5px 10px;background:var(--paper)}
+.erow.head{background:var(--soft)}
+.erow input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+.erow input[type=text]{width:100%;min-width:0;border:1px solid transparent;border-bottom-color:var(--line);background:none;padding:8px 6px;font-size:16px;border-radius:4px}
+.erow.head input[type=text]{font-weight:700}
+.erow .grip{touch-action:none;cursor:grab;color:var(--sub);border-radius:6px}
+.erow.drag{position:relative;z-index:2;box-shadow:var(--shadow);outline:2px solid var(--accent)}
+.ebar{position:fixed;left:0;right:0;bottom:calc(72px + env(safe-area-inset-bottom));z-index:5;background:var(--paper);border-top:1px solid var(--line)}
+.ebar.low{bottom:0;padding-bottom:env(safe-area-inset-bottom)}
+.ebar>div{max-width:920px;margin:auto;display:flex;gap:8px;overflow-x:auto;padding:10px 16px}
+
+/* 下の再生バー */
+#mini{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--paper);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+#mini .in{max-width:920px;margin:auto;height:71px;display:flex;align-items:center;gap:6px;padding:0 12px}
+#mini .open{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;text-align:left;padding:0;height:60px}
+#mini .cover{width:44px;flex:none;box-shadow:none}
+#mini .tx{min-width:0}
+#mini .tx b,#mini .tx small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mini .tx b{font-size:14px}
+#mini .prog{position:absolute;top:-1px;left:0;height:3px;background:var(--mark)}
+.play{background:var(--accent)!important;color:var(--on-accent)}
+.rate{border:1px solid var(--line);background:none;border-radius:8px;height:40px;min-width:58px;font-weight:700;font-size:14px;padding:0 4px}
+
+dialog{border:0;border-radius:16px;background:var(--paper);color:var(--ink);padding:20px;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(6,20,24,.55)}
+dialog h2{font-size:18px;margin:0 0 14px}
+dialog .foot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px;flex-wrap:wrap}
+.f{display:block;margin-bottom:14px;font-size:13px;color:var(--sub)}
+.f input,.f textarea,.f select{display:block;width:100%;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:9px 11px;font-size:16px}
+.f textarea{min-height:70px;resize:vertical}
+.pickcover{display:flex;gap:14px;align-items:center;margin-bottom:16px}
+.pickcover .cover{width:92px;flex:none}
+.pickcover .c{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.radio{display:flex;gap:10px;align-items:center;min-height:42px}
+.radio input{width:18px;height:18px;accent-color:var(--accent)}
+.pv{background:var(--bg);border-radius:8px;padding:10px 12px;font-size:13px;margin:0;list-style:none}
+
+/* 再生画面 */
+#player{padding:10px 20px 24px}
+#player .hd{display:flex;justify-content:space-between;align-items:center;margin:0 -10px 4px}
+#player .cover{width:min(210px,48vw,30dvh);margin:0 auto 16px}
+#player h2{text-align:center;margin:0;font-size:18px;overflow-wrap:anywhere}
+#player .from{text-align:center;margin:2px 0 14px}
+.seek{position:relative;height:32px}
+.seek .rail,.seek .fill,.seek .ab{position:absolute;top:13px;height:6px;border-radius:3px;pointer-events:none}
+.seek .rail{left:0;right:0;background:var(--line)}
+.seek .fill{left:0;background:var(--accent)}
+.seek .ab{background:var(--mark);top:9px;height:14px;opacity:.45}
+.seek input{position:absolute;inset:0;width:100%;height:32px;margin:0;-webkit-appearance:none;appearance:none;background:none;cursor:pointer}
+.seek input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid var(--paper)}
+.seek input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--accent);border:3px solid var(--paper)}
+.seek input::-moz-range-track{background:none}
+.times{display:flex;justify-content:space-between;font-size:12.5px;color:var(--sub)}
+.trans{display:flex;justify-content:center;align-items:center;gap:8px;margin:12px 0 18px}
+.trans .ib{width:52px;height:52px}
+.trans .play{width:76px;height:76px}
+.skip{position:relative}
+.skip span{position:absolute;font-size:11px;font-weight:700;left:0;right:0;top:20px;text-align:center}
+.speed{background:var(--bg);border-radius:12px;padding:10px 12px}
+.speed .now{display:flex;align-items:center;justify-content:center;gap:14px}
+.speed output{font-size:28px;font-weight:700;min-width:104px;text-align:center}
+.speed .now .btn{width:52px;padding:0;font-size:20px}
+.pre{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
+.pre button,.loop button{border:1px solid var(--line);background:var(--paper);border-radius:8px;min-height:42px;padding:0 2px;font-size:13.5px}
+.pre button[aria-pressed=true],.loop button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.loop{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom));background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 16px;font-size:14px;z-index:20;max-width:calc(100vw - 32px);width:max-content}
+#toast:popover-open{inset:auto auto calc(90px + env(safe-area-inset-bottom)) 50%;margin:0;border:0}
+#drop{position:fixed;inset:12px;border:4px dashed var(--accent);border-radius:18px;background:color-mix(in srgb,var(--bg) 88%,transparent);z-index:30;display:grid;place-items:center;font-size:20px;font-weight:700;pointer-events:none}
+@media(min-width:700px){.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}.bk{grid-template-columns:170px 1fr;gap:26px}.bk h1{font-size:25px}}
+</style>
+</head>
+<body>
+<main id="view"></main>
+<div id="ebar" class="ebar" hidden></div>
+<div id="mini" hidden></div>
+<dialog id="player" aria-label="再生画面"></dialog>
+<div id="toast" role="status" popover="manual"></div>
+<div id="drop" hidden>ここに離すと追加します</div>
+<input type="file" id="pick" multiple hidden accept=".mp3,.m4a,.aac,.wav,.ogg,.opus,.flac,.zip,audio/*,application/zip">
+<input type="file" id="pickimg" hidden accept="image/*">
+<audio id="audio" preload="auto"></audio>
+
+<script>
+'use strict';
+/* ========== 小道具 ========== */
+const $ = (s, r = document) => r.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k === 'style') e.style.cssText = v;
+    else if (k in e && k !== 'list' && typeof v !== 'string') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat().filter(x => x != null && x !== false));
+  return e;
+}
+const PATH = {
+  play: 'M7 4.5v15l13-7.5z', pause: 'M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z',
+  prev: 'M5 5h2.5v14H5zM19.5 5v14L8.5 12z', next: 'M16.5 5H19v14h-2.5zM4.5 5v14l11-7z',
+  back: 'M15.5 4 7.5 12l8 8 1.8-1.8L11.1 12l6.2-6.2z', down: 'M4 8.5l8 8 8-8-1.8-1.8L12 12.9 5.8 6.7z',
+  grip: 'M4 7h16v2H4zM4 11h16v2H4zM4 15h16v2H4z', check: 'M9.5 17.6 3.9 12l1.7-1.7 3.9 3.9 8.9-8.9L20.1 7z',
+  gear: 'M4 6h9v2H4zM17 6h3v2h-3zM13.5 4.5h3v5h-3zM4 16h3v2H4zM11 16h9v2h-9zM7.5 14.5h3v5h-3z',
+  rew: 'M12 4V1L7 5.5 12 10V6.2a6.9 6.9 0 1 1-6.9 6.9H3A9 9 0 1 0 12 4z', fwd: 'M12 4V1l5 4.5-5 4.5V6.2a6.9 6.9 0 1 0 6.9 6.9H21A9 9 0 1 1 12 4z'
+};
+function icon(n, s = 24) {
+  const v = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  v.setAttribute('viewBox', '0 0 24 24'); v.setAttribute('width', s); v.setAttribute('height', s); v.setAttribute('aria-hidden', 'true');
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', PATH[n]); v.append(p);
+  return v;
+}
+const ib = (ic, label, on, cls = '', s) => h('button', { class: 'ib ' + cls, type: 'button', 'aria-label': label, title: label, onclick: on }, icon(ic, s));
+const btn = (label, on, cls = '', extra) => h('button', { class: 'btn ' + cls, type: 'button', onclick: on, ...extra }, label);
+function fmt(s) {
+  s = Math.max(0, Math.floor(s || 0));
+  const H = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0');
+  return H ? `${H}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
+}
+function fmtLong(s) {
+  const m = Math.round((s || 0) / 60);
+  return m < 1 ? '1分未満' : m < 60 ? `${m}分` : `${Math.floor(m / 60)}時間${m % 60 ? m % 60 + '分' : ''}`;
+}
+const rateText = r => String(+r.toFixed(2)) + '×';
+const mb = n => n > 1e9 ? (n / 1e9).toFixed(2) + ' GB' : Math.round(n / 1e6 * 10) / 10 + ' MB';
+let toastT;
+function toast(msg, keep) {
+  const t = $('#toast'); t.textContent = msg;
+  // 開いているダイアログより手前に出すため、毎回トップレイヤーに入れ直す
+  if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); }
+  clearTimeout(toastT);
+  if (!keep) toastT = setTimeout(hideToast, 3200);
+}
+function hideToast() { const t = $('#toast'); if (t.hidePopover && t.matches(':popover-open')) t.hidePopover(); }
+
+/* ========== 保存（IndexedDB） ==========
+   books : まとまり。items に「音源」と「見出し」を並び順どおりに持つ
+   tracks: 音源の名前・長さ・聞いた位置
+   audio : 音源の本体（一覧を軽くするため別に置く） */
+let db;
+function openDB() {
+  return new Promise((ok, ng) => {
+    const r = indexedDB.open('kikidana', 1);
+    r.onupgradeneeded = () => { for (const s of ['books', 'tracks', 'audio']) r.result.createObjectStore(s, { keyPath: 'id' }); };
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); };
+    r.onerror = () => ng(r.error);
+  });
+}
+function tx(fn, stores = ['books', 'tracks', 'audio'], mode = 'readwrite') {
+  return new Promise((ok, ng) => {
+    const t = db.transaction(stores, mode); let out;
+    t.oncomplete = () => ok(out && out.result);
+    t.onabort = t.onerror = () => ng(t.error || new Error('保存できませんでした'));
+    try { out = fn(...stores.map(s => t.objectStore(s))); } catch (e) { t.abort(); ng(e); }
+  });
+}
+const getAll = s => tx(o => o.getAll(), [s], 'readonly');
+const getAudio = id => tx(o => o.get(id), ['audio'], 'readonly').then(x => x && x.blob);
+const guard = p => p.catch(e => { console.error(e); toast(errText(e)); });
+const errText = e => e && e.name === 'QuotaExceededError' ? '端末の空き容量が足りず、保存できませんでした' : (e && e.message) || 'うまくいきませんでした';
+const saveBook = b => guard(tx(o => o.put(b), ['books']));
+const saveTrack = t => guard(tx(o => o.put(t), ['tracks']));
+
+const B = new Map(), T = new Map();
+const LS = 'kikidana:settings';
+let conf = { skip: 10, sort: 'recent', repeat: 'off', last: null };
+try { Object.assign(conf, JSON.parse(localStorage.getItem(LS) || '{}')); } catch {}
+const saveConf = () => { try { localStorage.setItem(LS, JSON.stringify(conf)); } catch {} };
+const trackIds = b => b.items.filter(i => i.t === 'tr' && T.has(i.id)).map(i => i.id);
+const bookStat = b => {
+  const ts = trackIds(b).map(i => T.get(i)); let dur = 0, heard = 0;
+  for (const t of ts) { dur += t.dur || 0; heard += t.done ? t.dur || 0 : t.pos || 0; }
+  return { n: ts.length, dur, ratio: dur ? heard / dur : 0 };
+};
+
+/* ========== 表紙 ========== */
+const covers = new Map();
+function coverURL(b) {
+  const c = covers.get(b.id);
+  if (c && c.blob === b.cover) return c.url;
+  if (c) URL.revokeObjectURL(c.url);
+  covers.delete(b.id);
+  if (!b.cover) return null;
+  const url = URL.createObjectURL(b.cover); covers.set(b.id, { blob: b.cover, url });
+  return url;
+}
+const INKS = ['#0e5660', '#8a3b2a', '#3d4a7a', '#5b6130', '#6d3a5e', '#37566b', '#84601c'];
+function madeCover(title, key, sq) {
+  let n = 0; for (const c of String(key)) n = (n * 31 + c.charCodeAt(0)) >>> 0;
+  return h('span', { class: 'cover made' + (sq ? ' sq' : ''), style: 'background:' + INKS[n % INKS.length], 'aria-hidden': 'true' }, h('span', {}, sq ? (title || '無題').slice(0, 6) : title || '無題'));
+}
+function coverEl(b, sq) {
+  const u = coverURL(b);
+  return u ? h('span', { class: 'cover' + (sq ? ' sq' : '') }, h('img', { src: u, alt: '' })) : madeCover(b.title, b.id, sq);
+}
+function shrink(blob) {
+  return new Promise((ok, ng) => {
+    const u = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 900 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = h('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      c.toBlob(x => x ? ok(x) : ng(new Error('画像を変換できませんでした')), 'image/jpeg', .87);
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); ng(new Error('この画像は読み込めませんでした')); };
+    im.src = u;
+  });
+}
+
+/* ========== MP3 のタグ（ID3） ========== */
+function decodeText(enc, u8) {
+  const dec = (l, f) => new TextDecoder(l, { fatal: !!f }).decode(u8);
+  if (enc === 1) return u8[0] === 0xFE && u8[1] === 0xFF ? dec('utf-16be') : dec('utf-16le');
+  if (enc === 2) return dec('utf-16be');
+  if (enc === 3) return dec('utf-8');
+  // 規格上は Latin-1 だが、日本の CD 由来のファイルは Shift_JIS のことが多い
+  for (const l of ['utf-8', 'shift_jis']) { try { return dec(l, true); } catch {} }
+  return dec('windows-1252');
+}
+const cleanText = s => s.replace(/\uFEFF/g, '').split('\0')[0].trim();
+function unsync(u) {
+  const o = new Uint8Array(u.length); let n = 0;
+  for (let i = 0; i < u.length; i++) { o[n++] = u[i]; if (u[i] === 0xFF && u[i + 1] === 0) i++; }
+  return o.subarray(0, n);
+}
+async function readTags(file) {
+  const r = {};
+  const hd = new Uint8Array(await file.slice(0, 10).arrayBuffer());
+  const ss = (a, i) => (a[i] & 127) << 21 | (a[i + 1] & 127) << 14 | (a[i + 2] & 127) << 7 | a[i + 3] & 127;
+  const be = (a, i, n) => { let v = 0; while (n--) v = v * 256 + a[i++]; return v; };
+  if (hd[0] === 73 && hd[1] === 68 && hd[2] === 51) {
+    const ver = hd[3], fl = hd[5], size = Math.min(ss(hd, 6), 24e6);
+    let u = new Uint8Array(await file.slice(10, 10 + size).arrayBuffer());
+    if (fl & 0x80 && ver < 4) u = unsync(u);
+    let p = 0;
+    if (fl & 0x40 && ver > 2) p = ver === 4 ? ss(u, 0) : be(u, 0, 4) + 4;
+    const idn = ver === 2 ? 3 : 4, hl = ver === 2 ? 6 : 10;
+    while (p + hl <= u.length && u[p]) {
+      const id = String.fromCharCode(...u.subarray(p, p + idn));
+      const n = ver === 2 ? be(u, p + 3, 3) : ver === 4 ? ss(u, p + 4) : be(u, p + 4, 4);
+      const f2 = ver === 2 ? 0 : u[p + 9];
+      let d = u.subarray(p + hl, p + hl + n); p += hl + n;
+      if (n <= 0) continue;
+      if (ver === 4) { if (f2 & 1) d = d.subarray(4); if (f2 & 2 || fl & 0x80) d = unsync(d); }
+      const key = { TIT2: 'title', TT2: 'title', TALB: 'album', TAL: 'album', TPE1: 'artist', TP1: 'artist', TRCK: 'track', TRK: 'track', TPOS: 'disc', TPA: 'disc' }[id];
+      if (key) r[key] = cleanText(decodeText(d[0], d.subarray(1)));
+      else if ((id === 'APIC' || id === 'PIC') && !r.cover) {
+        let q = 1, mime = 'image/jpeg';
+        if (id === 'PIC') { mime = String.fromCharCode(...d.subarray(1, 4)) === 'PNG' ? 'image/png' : mime; q = 4; }
+        else { while (q < d.length && d[q]) q++; mime = String.fromCharCode(...d.subarray(1, q)) || mime; q++; }
+        q++;
+        if (d[0] === 1 || d[0] === 2) { while (q + 1 < d.length && (d[q] || d[q + 1])) q += 2; q += 2; }
+        else { while (q < d.length && d[q]) q++; q++; }
+        if (q < d.length) r.cover = new Blob([d.slice(q)], { type: mime.includes('/') ? mime : 'image/' + mime.toLowerCase() });
+      }
+    }
+  } else if (file.size > 128) {
+    const u = new Uint8Array(await file.slice(-128).arrayBuffer());
+    if (u[0] === 84 && u[1] === 65 && u[2] === 71) {
+      const g = (a, b) => cleanText(decodeText(0, u.subarray(a, b).slice(0, (u.subarray(a, b).indexOf(0) + 1 || b - a + 1) - 1)));
+      r.title = g(3, 33); r.artist = g(33, 63); r.album = g(63, 93);
+      if (!u[125] && u[126]) r.track = String(u[126]);
+    }
+  }
+  return r;
+}
+
+/* ========== ZIP（出版社の配布 ZIP の取り込みと、バックアップ） ========== */
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n; });
+function crc32(u) { let c = -1; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ c >>> 8; return ~c >>> 0; }
+async function makeZip(files, onstep) {
+  const parts = [], cen = []; let off = 0, i = 0;
+  for (const f of files) {
+    onstep && onstep(++i, files.length);
+    const name = new TextEncoder().encode(f.name), crc = crc32(new Uint8Array(await f.blob.arrayBuffer())), n = f.blob.size;
+    if (off + n > 4e9) throw new Error('4GBを超えるまとまりは書き出せません。まとまりを分けてください');
+    const mk = (sig, len, central) => {
+      const v = new DataView(new ArrayBuffer(len)); let p = 0;
+      const w2 = x => { v.setUint16(p, x, true); p += 2; }, w4 = x => { v.setUint32(p, x, true); p += 4; };
+      w4(sig); if (central) w2(20); w2(20); w2(0x800); w2(0); w2(0); w2(0x21); w4(crc); w4(n); w4(n); w2(name.length); w2(0);
+      if (central) { w2(0); w2(0); w2(0); w4(0); w4(off); }
+      return v.buffer;
+    };
+    parts.push(mk(0x04034b50, 30), name, f.blob); cen.push(mk(0x02014b50, 46, true), name);
+    off += 30 + name.length + n;
+  }
+  const c = new Blob(cen), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, c.size, true); e.setUint32(16, off, true);
+  return new Blob([...parts, c, e.buffer], { type: 'application/zip' });
+}
+async function readZip(file) {
+  const tail = Math.min(file.size, 65557), t = new DataView(await file.slice(-tail).arrayBuffer());
+  let p = tail - 22; while (p >= 0 && t.getUint32(p, true) !== 0x06054b50) p--;
+  if (p < 0) throw new Error(`「${file.name}」は ZIP として読めませんでした`);
+  const n = t.getUint16(p + 10, true), cs = t.getUint32(p + 12, true), co = t.getUint32(p + 16, true);
+  if (co === 0xFFFFFFFF) throw new Error('4GBを超える ZIP は読めません。展開してから追加してください');
+  const buf = await file.slice(co, co + cs).arrayBuffer(), v = new DataView(buf), out = [];
+  for (let i = 0, q = 0; i < n; i++) {
+    const fl = v.getUint16(q + 8, true), m = v.getUint16(q + 10, true), csz = v.getUint32(q + 20, true);
+    const nl = v.getUint16(q + 28, true), xl = v.getUint16(q + 30, true), cl = v.getUint16(q + 32, true), lo = v.getUint32(q + 42, true);
+    const nb = new Uint8Array(buf, q + 46, nl), path = decodeText(fl & 0x800 ? 3 : 0, nb).replaceAll('\\', '/'); // Windows 製の ZIP は区切りが \ のことがある
+    q += 46 + nl + xl + cl;
+    if (path.endsWith('/') || path.startsWith('__MACOSX') || /(^|\/)\._/.test(path)) continue;
+    out.push({
+      path, async blob(type) {
+        if (fl & 1) throw new Error('パスワード付きの ZIP は読めません。展開してから追加してください');
+        const lh = new DataView(await file.slice(lo, lo + 30).arrayBuffer());
+        const s = lo + 30 + lh.getUint16(26, true) + lh.getUint16(28, true), raw = file.slice(s, s + csz);
+        if (m === 0) return new Blob([await raw.arrayBuffer()], { type });
+        if (m !== 8 || typeof DecompressionStream === 'undefined') throw new Error('この ZIP の圧縮方式には対応していません。展開してから追加してください');
+        return new Blob([await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()], { type });
+      }
+    });
+  }
+  return out;
+}
+
+/* ========== 取り込み ========== */
+const MIME = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac' };
+const ext = n => (n.match(/\.([a-z0-9]+)$/i) || [, ''])[1].toLowerCase();
+const baseName = n => n.split('/').pop().replace(/\.[^.]+$/, '');
+const isImg = n => /^(jpe?g|png|webp|gif)$/.test(ext(n));
+function duration(blob) {
+  return new Promise(ok => {
+    const a = new Audio(), u = URL.createObjectURL(blob);
+    const end = v => { clearTimeout(t); a.onloadedmetadata = a.onerror = null; a.removeAttribute('src'); URL.revokeObjectURL(u); ok(v); };
+    const t = setTimeout(() => end(0), 8000);
+    a.preload = 'metadata'; a.onloadedmetadata = () => end(isFinite(a.duration) ? a.duration : 0); a.onerror = () => end(null);
+    a.src = u;
+  });
+}
+let busy = false;
+async function importFiles(fileList, bookId) {
+  const files = [...fileList]; if (!files.length || busy) return;
+  busy = true;
+  try {
+    const src = []; let img = null, restored = 0; const skipped = [];
+    for (const f of files) {
+      const name = f.webkitRelativePath || f.name;
+      if (ext(name) === 'zip') {
+        toast('ZIP を開いています…', true);
+        const ents = await readZip(f), meta = ents.find(e => e.path === 'kikidana.json');
+        if (meta) { await restore(ents, meta); restored++; continue; }
+        for (const e of ents) {
+          if (MIME[ext(e.path)]) src.push({ path: e.path, get: () => e.blob(MIME[ext(e.path)]) });
+          else if (isImg(e.path) && !img) img = await e.blob('image/' + ext(e.path).replace('jpg', 'jpeg'));
+        }
+      } else if (MIME[ext(name)] || f.type.startsWith('audio/'))
+        src.push({ path: name, get: async () => new Blob([await f.arrayBuffer()], { type: MIME[ext(name)] || f.type }) });
+      else if (f.type.startsWith('image/')) img = img || f;
+      else skipped.push(f.name);
+    }
+    if (!src.length) {
+      if (restored) { toast('まとまりを読み込みました'); render(); }
+      else if (img && bookId) { const b = B.get(bookId); b.cover = await shrink(img); await saveBook(b); render(); toast('表紙を変えました'); }
+      else toast('音声ファイルが見つかりませんでした');
+      return;
+    }
+    const list = [];
+    for (const s of src) {
+      toast(`読み込み中… ${list.length + skipped.length + 1} / ${src.length}`, true);
+      const blob = await s.get(), dur = await duration(blob);
+      if (dur === null) { skipped.push(baseName(s.path)); continue; }
+      let tag = {}; try { tag = await readTags(blob); } catch (e) { console.warn(e); }
+      list.push({ blob, dur, tag, path: s.path, dir: s.path.split('/').slice(0, -1).join('/') });
+    }
+    if (!list.length) { toast('再生できる音声ファイルがありませんでした'); return; }
+    // 並び順：フォルダ → タグの番号（全部そろっているときだけ） → ファイル名の自然順
+    const no = x => (parseInt(x.tag.disc) || 1) * 1e4 + parseInt(x.tag.track);
+    const keys = list.map(x => x.dir + '|' + no(x)), useNo = list.every(x => parseInt(x.tag.track) > 0) && new Set(keys).size === keys.length;
+    list.sort((a, b) => collator.compare(a.dir, b.dir) || (useNo ? no(a) - no(b) : 0) || collator.compare(a.path, b.path));
+    hideToast();
+    let book = B.get(bookId), isNew = false;
+    if (!book) {
+      const f0 = list.find(x => x.tag.album) || list[0], cv = img || (list.find(x => x.tag.cover) || { tag: {} }).tag.cover;
+      const zip = files.length === 1 && ext(files[0].name) === 'zip' ? baseName(files[0].name) : '';
+      let cover = null; if (cv) { try { cover = await shrink(cv); } catch {} }
+      book = await bookDialog({ title: f0.tag.album || zip || list[0].dir.split('/')[0] || '', author: f0.tag.artist || '', memo: '', cover }, list.length);
+      if (!book) return;
+      isNew = !B.has(book.id);
+    }
+    toast('保存しています…', true);
+    const next = { ...book, items: [...book.items] }, dirs = new Set(list.map(x => x.dir)), made = []; let dir = null;
+    for (const x of list) {
+      if (dirs.size > 1 && x.dir !== dir) { dir = x.dir; if (dir) next.items.push({ t: 'sec', id: uid(), name: dir.split('/').pop() }); }
+      const t = { id: uid(), book: book.id, name: x.tag.title || baseName(x.path), file: baseName(x.path), ext: ext(x.path) || 'mp3', tag: x.tag.title || '', dur: x.dur, pos: 0, done: false, size: x.blob.size };
+      next.items.push({ t: 'tr', id: t.id }); made.push([t, x.blob]);
+    }
+    await tx((b, t, a) => { b.put(next); for (const [m, blob] of made) { t.put(m); a.put({ id: m.id, blob }); } });
+    B.set(next.id, next); for (const [m] of made) T.set(m.id, m);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    if (isNew || !bookId) go('b/' + next.id);
+    render(); prepNext();
+    toast(`${made.length}件を追加しました` + (skipped.length ? `（${skipped.length}件は読み込めませんでした：${skipped.slice(0, 2).join('、')}${skipped.length > 2 ? ' ほか' : ''}）` : ''));
+  } catch (e) { console.error(e); toast(errText(e)); }
+  finally { busy = false; }
+}
+async function restore(ents, meta) {
+  const d = JSON.parse(await (await meta.blob('application/json')).text());
+  if (d.app !== 'kikidana' || !Array.isArray(d.items)) throw new Error('このバックアップは読み込めませんでした');
+  const find = p => ents.find(e => e.path === p), id = uid(), items = [], made = [];
+  for (const it of d.items) {
+    if (it.t === 'sec') { items.push({ t: 'sec', id: uid(), name: String(it.name || '') }); continue; }
+    const e = find(it.path); if (!e) continue;
+    const x = String(it.ext || 'mp3'), blob = await e.blob(MIME[x] || 'audio/mpeg');
+    const t = { id: uid(), book: id, name: String(it.name || ''), file: String(it.file || ''), ext: x, tag: String(it.tag || ''), dur: +it.dur || 0, pos: +it.pos || 0, done: !!it.done, size: blob.size };
+    items.push({ t: 'tr', id: t.id }); made.push([t, blob]);
+  }
+  const c = find('cover.jpg');
+  const b = { id, title: String(d.title || '無題'), author: String(d.author || ''), memo: String(d.memo || ''), cover: c ? await c.blob('image/jpeg') : null, speed: clamp(+d.speed || 1, .5, 3), items, created: Date.now(), played: 0, last: null };
+  await tx((bs, t, a) => { bs.put(b); for (const [m, blob] of made) { t.put(m); a.put({ id: m.id, blob }); } });
+  B.set(id, b); for (const [m] of made) T.set(m.id, m);
+}
+async function exportBook(b) {
+  if (busy) return; busy = true;
+  try {
+    savePos();
+    const safe = s => s.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80) || '無題', files = [], items = []; let n = 0;
+    for (const it of b.items) {
+      if (it.t === 'sec') { items.push({ t: 'sec', name: it.name }); continue; }
+      const t = T.get(it.id); if (!t) continue;
+      const blob = await getAudio(t.id); if (!blob) continue;
+      const path = `${String(++n).padStart(3, '0')} ${safe(t.name)}.${t.ext}`;
+      files.push({ name: path, blob }); items.push({ t: 'tr', path, name: t.name, file: t.file, ext: t.ext, tag: t.tag, dur: t.dur, pos: t.pos, done: t.done });
+    }
+    if (b.cover) files.unshift({ name: 'cover.jpg', blob: b.cover });
+    files.unshift({ name: 'kikidana.json', blob: new Blob([JSON.stringify({ app: 'kikidana', v: 1, title: b.title, author: b.author, memo: b.memo, speed: b.speed, items }, null, 1)]) });
+    const zip = await makeZip(files, (i, all) => toast(`まとめています… ${i} / ${all}`, true));
+    hideToast();
+    const file = new File([zip], safe(b.title) + '.zip', { type: 'application/zip' });
+    const touch = matchMedia('(pointer:coarse)').matches;
+    // 共有シートは押した直後しか開けないので、作り終えてから改めて押してもらう
+    await ask(`「${b.title}」の書き出し`, `音源・表紙・名前・並び順・聞いた位置を1つの ZIP にまとめました（${mb(zip.size)}）。別の端末の聞き棚で「音源を追加」から選ぶと、そのまま戻せます。`, '保存する', false, () => {
+      if (touch && navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).catch(() => {});
+      else { const u = URL.createObjectURL(file), a = h('a', { href: u, download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+    });
+  } catch (e) { console.error(e); toast(errText(e)); }
+  finally { busy = false; }
+}
+
+/* ========== ダイアログ ========== */
+function modal(build) {
+  return new Promise(ok => {
+    const d = h('dialog', { onclose: () => { d.remove(); ok(null); } });
+    build(d, v => { ok(v); d.close(); }); // close イベントは遅れて届くことがあるので、待たずに結果を返す
+    document.body.append(d); d.showModal();
+  });
+}
+const ask = (title, text, yes, danger, onyes) => modal((d, end) => d.append(h('h2', {}, title), h('p', { style: 'margin:0' }, text),
+  h('div', { class: 'foot' }, btn('やめる', () => end(false)), btn(yes, () => { onyes && onyes(); end(true); }, danger ? 'danger' : 'primary'))));
+
+let imgCb = null;
+$('#pickimg').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f && imgCb) imgCb(f); };
+/* b.id があれば編集、count があれば取り込み先を決めるダイアログ */
+function bookDialog(b, count) {
+  return modal((d, end) => {
+    let cover = b.cover || null, url = null;
+    const box = h('div'), title = h('input', { type: 'text', value: b.title || '', required: true, maxlength: '120', autocomplete: 'off' });
+    title.value = b.title || '';
+    const author = h('input', { type: 'text', autocomplete: 'off' }), memo = h('textarea');
+    author.value = b.author || ''; memo.value = b.memo || '';
+    const rm = btn('表紙を外す', () => { cover = null; draw(); });
+    const draw = () => {
+      if (url) URL.revokeObjectURL(url); url = cover ? URL.createObjectURL(cover) : null;
+      box.replaceChildren(url ? h('span', { class: 'cover' }, h('img', { src: url, alt: '表紙' })) : madeCover(title.value, b.id || 'new')); rm.hidden = !cover;
+    };
+    const setImg = async f => { try { cover = await shrink(f); draw(); } catch (e) { toast(errText(e)); } };
+    title.oninput = () => { if (!cover) draw(); };
+    d.addEventListener('paste', e => { const f = [...e.clipboardData.files].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); setImg(f); } });
+    d.addEventListener('close', () => { if (url) URL.revokeObjectURL(url); imgCb = null; });
+    draw();
+    const fresh = h('div', {},
+      h('div', { class: 'pickcover' }, box, h('div', { class: 'c' }, btn(count || !b.id ? '表紙の画像を選ぶ' : '画像を選ぶ', () => { imgCb = setImg; $('#pickimg').click(); }), rm, h('span', { class: 'sub' }, '撮影した写真や、コピーした画像の貼り付けも使えます'))),
+      h('label', { class: 'f' }, '名前（書名・教材名など）', title), h('label', { class: 'f' }, '著者・出版社', author), h('label', { class: 'f' }, 'メモ', memo));
+    const sel = h('select', { onchange: () => { fresh.hidden = !!sel.value; title.required = !sel.value; } }, h('option', { value: '' }, '新しいまとまりを作る'),
+      [...B.values()].sort((x, y) => collator.compare(x.title, y.title)).map(x => h('option', { value: x.id }, x.title)));
+    const form = h('form', { onsubmit: e => {
+      e.preventDefault();
+      if (count && sel.value) return end(B.get(sel.value));
+      const t = title.value.trim(); if (!t) { title.value = ''; title.reportValidity(); return; }
+      end({ id: uid(), speed: 1, items: [], created: Date.now(), played: 0, last: null, ...b, title: t, author: author.value.trim(), memo: memo.value.trim(), cover });
+    } }, h('h2', {}, count ? `${count}件の音源をまとめる` : b.id ? '表紙と名前を変える' : '新しいまとまり'),
+      count && B.size ? h('label', { class: 'f' }, '入れる先', sel) : null, fresh,
+      h('div', { class: 'foot' }, btn('やめる', () => end(null)), h('button', { class: 'btn primary' }, count ? '追加する' : b.id ? '保存する' : '作る')));
+    d.append(form);
+  });
+}
+function renameDialog(ids) {
+  return modal((d, end) => {
+    let mode = 'seq';
+    const pat = h('input', { type: 'text', autocomplete: 'off' }), st = h('input', { type: 'number', min: '0', inputmode: 'numeric' }), pv = h('ul', { class: 'pv' });
+    pat.value = 'Unit {n}'; st.value = '1';
+    const name = (t, i) => {
+      if (mode === 'file') return t.file || t.name; if (mode === 'tag') return t.tag || t.name;
+      return pat.value.replace(/\{(n+)\}/g, (_, z) => String((parseInt(st.value) || 0) + i).padStart(z.length, '0')).replaceAll('{名前}', t.name).trim() || t.name;
+    };
+    const seq = h('div', {}, h('label', { class: 'f' }, '付け方', pat), h('p', { class: 'sub', style: 'margin:-6px 0 12px' }, '{n} が番号になります。{nn} なら 01、{名前} で今の名前を残せます。'), h('label', { class: 'f' }, '最初の番号', st));
+    const draw = () => { seq.hidden = mode !== 'seq'; pv.replaceChildren(...ids.slice(0, 3).map((id, i) => h('li', {}, name(T.get(id), i))), ids.length > 3 ? h('li', {}, `… 全${ids.length}件`) : ''); };
+    pat.oninput = st.oninput = draw;
+    const r = (v, l) => h('label', { class: 'radio' }, h('input', { type: 'radio', name: 'rn', checked: v === mode, onchange: () => { mode = v; draw(); } }), l);
+    d.append(h('h2', {}, `${ids.length}件にまとめて名前を付ける`), r('seq', '連番にする'), r('file', 'ファイル名にする'), r('tag', '曲名（MP3のタグ）にする'), seq, pv,
+      h('div', { class: 'foot' }, btn('やめる', () => end(null)), btn('この名前にする', () => end(ids.map((id, i) => [id, name(T.get(id), i)])), 'primary')));
+    draw();
+  });
+}
+async function settingsDialog() {
+  let use = ''; try { const e = await navigator.storage.estimate(); use = `使用量 ${mb(e.usage)}（この端末の上限の目安 ${mb(e.quota)}）`; } catch {}
+  modal((d, end) => {
+    const s = h('select', { onchange: () => { conf.skip = +s.value; saveConf(); drawMini(); drawPlayer(); } }, [3, 5, 10, 15, 30].map(n => h('option', { value: String(n) }, n + '秒')));
+    s.value = String(conf.skip);
+    d.append(h('h2', {}, '設定'), h('label', { class: 'f' }, '戻る・進むボタンの秒数', s),
+      h('p', { class: 'sub' }, '音源と表紙は、この端末のブラウザの中にだけ保存されます。どこにも送信しません。ブラウザのサイトデータを消すと一緒に消えるので、大事なまとまりは「書き出す」で ZIP に残してください。'),
+      h('p', { class: 'sub num' }, use),
+      h('p', { class: 'sub' }, 'キーボード：スペースで再生・停止、←→で戻る・進む、↑↓で速さ、N / P で次・前'),
+      h('div', { class: 'foot' }, btn('閉じる', () => end(), 'primary')));
+  });
+}
+
+/* ========== 再生 ========== */
+const au = $('#audio');
+const P = { id: null, ready: false, url: null, next: null, seq: 0, a: null, b: null, want: false, saved: 0, drag: false };
+const curT = () => T.get(P.id), curB = () => { const t = curT(); return t && B.get(t.book); };
+let unlocked = false;
+function unlock() { if (!unlocked) { unlocked = true; if (!au.src) au.play().catch(() => {}); } } // iOS：押した瞬間に一度 play して再生の許可を得る
+function neighbor(d) {
+  const b = curB(); if (!b) return null;
+  const l = trackIds(b), i = l.indexOf(P.id) + d;
+  return l[i] || (conf.repeat === 'all' ? l[(i + l.length) % l.length] : null);
+}
+async function prepNext() { // 画面が消えていても次へ進めるよう、先に用意しておく
+  const id = P.id && neighbor(1);
+  if (P.next && P.next.id === id) return;
+  if (P.next) { URL.revokeObjectURL(P.next.url); P.next = null; }
+  if (!id || id === P.id) return;
+  const blob = await getAudio(id).catch(() => null);
+  if (blob && !P.next && neighbor(1) === id) P.next = { id, url: URL.createObjectURL(blob) };
+}
+function savePos(force) {
+  const t = curT(); if (!t || !P.ready) return;
+  const p = au.currentTime;
+  if (!force && Math.abs(p - t.pos) < .5) return;
+  t.pos = au.ended ? 0 : p; if (p > 1 && !au.ended) t.done = false;
+  P.saved = Date.now(); saveTrack(t);
+}
+function load(id, play, from) {
+  const t = T.get(id); if (!t) return;
+  savePos(); au.pause();
+  const b = B.get(t.book), seq = ++P.seq;
+  P.id = id; P.ready = false; P.a = P.b = null; P.want = play;
+  b.last = id; if (play) b.played = Date.now(); saveBook(b);
+  conf.last = id; saveConf();
+  const attach = url => {
+    if (P.url) URL.revokeObjectURL(P.url); P.url = url;
+    const start = from != null ? from : t.pos;
+    au.src = url; au.defaultPlaybackRate = au.playbackRate = b.speed; au.preservesPitch = au.webkitPreservesPitch = true;
+    au.onloadedmetadata = () => {
+      if (seq !== P.seq) return;
+      if (isFinite(au.duration) && Math.abs(au.duration - t.dur) > .5) { t.dur = au.duration; saveTrack(t); }
+      if (start > 0 && start < t.dur - 1) au.currentTime = start;
+      au.playbackRate = b.speed; P.ready = true; tick(); position();
+    };
+    if (play) start_(); prepNext();
+  };
+  if (P.next && P.next.id === id) { const u = P.next.url; P.next = null; attach(u); }
+  else getAudio(id).then(blob => {
+    if (seq !== P.seq) return;
+    if (!blob) return toast('音源が見つかりませんでした');
+    attach(URL.createObjectURL(blob));
+  }).catch(e => toast(errText(e)));
+  session(); drawMini(); drawPlayer(); markRow();
+}
+function start_() {
+  P.want = true;
+  const b = curB(); if (b) au.playbackRate = b.speed;
+  au.play().catch(e => { if (e.name === 'NotAllowedError') toast('再生ボタンを押すと始まります'); });
+}
+function toggle() {
+  if (!P.id) return;
+  if (!au.src) { unlock(); return load(P.id, true); }
+  if (au.paused) { const b = curB(); b.played = Date.now(); saveBook(b); start_(); } else { P.want = false; au.pause(); }
+}
+function seekTo(s) { if (!P.ready) return; au.currentTime = clamp(s, 0, Math.max(0, (au.duration || 0) - .05)); if (P.b != null && (s < P.a - .3 || s > P.b)) { P.a = P.b = null; drawPlayer(); } tick(); position(); }
+const skip = d => seekTo(au.currentTime + d);
+function step(d) {
+  if (!P.id) return;
+  if (d < 0 && P.ready && au.currentTime > 3) return seekTo(0);
+  const id = neighbor(d); if (id) load(id, !au.paused || P.want, 0); else if (d < 0) seekTo(0);
+}
+const RATES = [.75, 1, 1.25, 1.5, 1.75, 2];
+function setRate(r) {
+  const b = curB(); if (!b) return;
+  b.speed = Math.round(clamp(r, .5, 3) * 20) / 20; au.defaultPlaybackRate = au.playbackRate = b.speed; saveBook(b);
+  drawRate(); tick(); position();
+}
+const cycleRate = () => { const s = curB().speed; setRate(RATES.find(r => r > s + .001) || RATES[0]); };
+function abTap() {
+  if (!P.ready) return;
+  const c = au.currentTime;
+  if (P.a == null) P.a = c; else if (P.b == null) { if (c - P.a < .5) return toast('A地点より後ろで押してください'); P.b = c; au.currentTime = P.a; abWatch(); } else P.a = P.b = null;
+  drawPlayer(); tick();
+}
+function abCheck() { if (P.b != null && !P.drag && au.currentTime >= P.b) au.currentTime = P.a; }
+function abWatch() { abCheck(); if (P.b != null) requestAnimationFrame(abWatch); }
+au.ontimeupdate = () => { abCheck(); tick(); if (Date.now() - P.saved > 5000 && !au.paused) savePos(); };
+au.onplay = au.onpause = () => {
+  if (au.paused) savePos();
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = au.paused ? 'paused' : 'playing';
+  drawPlayBtns(); markRow(); position();
+};
+au.onended = () => {
+  if (P.b != null) { au.currentTime = P.a; return start_(); }
+  const t = curT(); if (!t) return;
+  t.pos = 0; t.done = true; P.saved = Date.now(); saveTrack(t);
+  if (conf.repeat === 'one') { au.currentTime = 0; return start_(); }
+  const id = neighbor(1);
+  if (id === P.id) { au.currentTime = 0; return start_(); }
+  P.ready = false; // 終わった位置を上書きしない
+  if (id) { load(id, true, 0); refreshRow(t.id); } else { P.want = false; load(P.id, false, 0); refreshRow(t.id); }
+};
+au.onerror = () => { if (au.getAttribute('src')) toast('この音源は再生できませんでした'); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(); });
+addEventListener('pagehide', () => savePos());
+
+/* ロック画面・イヤホンのボタン */
+function position() {
+  if (!P.ready || !navigator.mediaSession || !navigator.mediaSession.setPositionState || !isFinite(au.duration)) return;
+  try { navigator.mediaSession.setPositionState({ duration: au.duration, playbackRate: au.playbackRate, position: Math.min(au.currentTime, au.duration) }); } catch {}
+}
+function session() {
+  if (!('mediaSession' in navigator)) return;
+  const t = curT(), b = curB(), seq = P.seq;
+  const put = art => { navigator.mediaSession.metadata = new MediaMetadata({ title: t.name, artist: b.author || b.title, album: b.title, artwork: [art] }); };
+  put({ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' });
+  if (b.cover) { const r = new FileReader(); r.onload = () => { if (seq === P.seq) put({ src: r.result, sizes: '512x512', type: 'image/jpeg' }); }; r.readAsDataURL(b.cover); }
+}
+if ('mediaSession' in navigator) for (const [k, f] of Object.entries({
+  play: () => { if (au.paused) toggle(); }, pause: () => { if (!au.paused) toggle(); }, previoustrack: () => step(-1), nexttrack: () => step(1),
+  seekbackward: () => skip(-conf.skip), seekforward: () => skip(conf.skip), seekto: e => seekTo(e.seekTime)
+})) { try { navigator.mediaSession.setActionHandler(k, f); } catch {} }
+
+/* ========== 再生まわりの表示 ========== */
+const skipBtn = d => { const l = `${conf.skip}秒${d < 0 ? '戻る' : '進む'}`; return h('button', { class: 'ib skip', type: 'button', 'aria-label': l, title: l, onclick: () => skip(d * conf.skip) }, icon(d < 0 ? 'rew' : 'fwd', 34), h('span', {}, String(conf.skip))); };
+const playBtn = s => h('button', { class: 'ib play', type: 'button', 'data-play': String(s), onclick: () => toggle() });
+function drawPlayBtns() {
+  for (const e of document.querySelectorAll('[data-play]')) { e.replaceChildren(icon(au.paused ? 'play' : 'pause', +e.dataset.play)); e.setAttribute('aria-label', au.paused ? '再生' : '一時停止'); }
+}
+function drawMini() {
+  const m = $('#mini'), t = curT(), b = curB(); m.hidden = !t; $('#ebar').classList.toggle('low', !t); if (!t) return;
+  m.replaceChildren(h('div', { class: 'prog' }), h('div', { class: 'in' },
+    h('button', { class: 'open', type: 'button', 'aria-label': `再生画面を開く：${t.name}`, onclick: openPlayer }, coverEl(b, true), h('span', { class: 'tx' }, h('b', {}, t.name), h('small', { class: 'sub' }, b.title))),
+    h('button', { class: 'rate num', type: 'button', 'data-rate': '', title: '速さを変える', onclick: cycleRate }), skipBtn(-1), playBtn(24)));
+  drawPlayBtns(); drawRate(); tick();
+}
+function openPlayer() { drawPlayer(true); const d = $('#player'); if (!d.open) d.showModal(); }
+function drawPlayer(force) {
+  const d = $('#player'), t = curT(), b = curB();
+  if (!t) { if (d.open) d.close(); return; }
+  if (!d.open && !force) return;
+  const focus = d.contains(document.activeElement) && document.activeElement.dataset.k;
+  const range = h('input', { type: 'range', min: '0', max: '1000', step: 'any', 'aria-label': '再生位置', 'data-k': 'seek' });
+  range.oninput = () => { P.drag = true; seekTo(range.value / 1000 * (au.duration || 0)); }; range.onchange = () => { P.drag = false; };
+  d.replaceChildren(
+    h('div', { class: 'hd' }, ib('down', '閉じる', () => d.close()), h('button', { class: 'btn', type: 'button', onclick: () => { d.close(); go('b/' + b.id); } }, '一覧を見る')),
+    coverEl(b), h('h2', {}, t.name), h('p', { class: 'sub from' }, b.title),
+    h('div', { class: 'seek' }, h('div', { class: 'rail' }), h('div', { class: 'fill' }), h('div', { class: 'ab', hidden: true }), range),
+    h('div', { class: 'times num' }, h('span', { id: 'tnow' }), h('span', { id: 'tleft' })),
+    h('div', { class: 'trans' }, ib('prev', '前の音源', () => step(-1), '', 28), skipBtn(-1), playBtn(40), skipBtn(1), ib('next', '次の音源', () => step(1), '', 28)),
+    h('div', { class: 'speed' }, h('div', { class: 'now' }, btn('−', () => setRate(b.speed - .05), '', { 'aria-label': '少し遅く' }), h('output', { class: 'num', 'data-rate': '', 'aria-label': '速さ' }), btn('＋', () => setRate(b.speed + .05), '', { 'aria-label': '少し速く' })),
+      h('div', { class: 'pre num' }, RATES.map(r => h('button', { type: 'button', 'data-r': String(r), onclick: () => setRate(r) }, rateText(r))))),
+    h('div', { class: 'loop' },
+      h('button', { type: 'button', 'data-k': 'ab', 'aria-pressed': String(P.b != null), onclick: abTap }, P.a == null ? '区間リピート：Aを決める' : P.b == null ? `A ${fmt(P.a)} → Bを決める` : `${fmt(P.a)}–${fmt(P.b)} を解除`),
+      h('button', { type: 'button', 'data-k': 'rep', 'aria-pressed': String(conf.repeat !== 'off'), onclick: () => { conf.repeat = { off: 'one', one: 'all', all: 'off' }[conf.repeat]; saveConf(); prepNext(); drawPlayer(); } }, { off: 'くり返しなし', one: 'この音源をくり返す', all: '全体をくり返す' }[conf.repeat])));
+  drawPlayBtns(); drawRate(); tick();
+  if (focus) { const e = d.querySelector(`[data-k="${focus}"]`); e && e.focus(); }
+}
+function drawRate() {
+  const b = curB(); if (!b) return;
+  for (const e of document.querySelectorAll('[data-rate]')) { e.textContent = rateText(b.speed); if (e.tagName === 'BUTTON') e.setAttribute('aria-label', `速さ ${rateText(b.speed)}。押すと変わります`); }
+  for (const e of document.querySelectorAll('[data-r]')) e.setAttribute('aria-pressed', String(+e.dataset.r === b.speed));
+}
+function tick() {
+  const t = curT(); if (!t) return;
+  const dur = P.ready && au.duration || t.dur || 0, now = P.ready ? au.currentTime : t.pos, pc = dur ? now / dur * 100 : 0;
+  const m = $('#mini .prog'); if (m) m.style.width = pc + '%';
+  const row = $(`[data-tr="${P.id}"] .bar i`); if (row) { row.style.width = pc + '%'; row.parentNode.style.display = pc > .5 ? 'block' : 'none'; }
+  const d = $('#player'); if (!d.firstChild) return;
+  $('.fill', d).style.width = pc + '%';
+  const r = $('.seek input', d); if (!P.drag) r.value = pc * 10; r.setAttribute('aria-valuetext', `${fmt(now)} / ${fmt(dur)}`);
+  const ab = $('.ab', d); ab.hidden = P.a == null;
+  if (P.a != null && dur) { ab.style.left = P.a / dur * 100 + '%'; ab.style.width = P.b == null ? '3px' : (P.b - P.a) / dur * 100 + '%'; }
+  const left = dur - now, s = curB().speed;
+  $('#tnow').textContent = fmt(now); $('#tleft').textContent = `残り ${fmt(left)}` + (s !== 1 ? `（この速さで ${fmt(left / s)}）` : '');
+}
+
+/* ========== 画面 ========== */
+const E = { on: false, sel: new Set() };
+const go = p => { location.hash = '#/' + p; };
+const routeBook = () => { const m = location.hash.match(/^#\/b\/(.+)$/); return m && B.get(m[1]); };
+function pickAudio(bookId) { const i = $('#pick'); i.onchange = () => { const f = [...i.files]; i.value = ''; importFiles(f, bookId); }; i.click(); }
+function render() {
+  const b = routeBook(); if (!b) E.on = false;
+  document.body.classList.toggle('editing', E.on); $('#ebar').hidden = !E.on;
+  document.title = b ? b.title + '｜聞き棚' : '聞き棚';
+  b ? viewBook(b) : viewShelf();
+  if (E.on) drawEbar(b);
+}
+function viewShelf() {
+  const v = $('#view'), bs = [...B.values()];
+  const by = { recent: (a, b) => (b.played || b.created) - (a.played || a.created), title: (a, b) => collator.compare(a.title, b.title), added: (a, b) => b.created - a.created };
+  bs.sort(by[conf.sort] || by.recent);
+  const t = T.get(conf.last), tb = t && B.get(t.book);
+  const sort = h('select', { 'aria-label': '並び順', onchange: () => { conf.sort = sort.value; saveConf(); render(); } }, h('option', { value: 'recent' }, '最近聞いた順'), h('option', { value: 'title' }, '名前順'), h('option', { value: 'added' }, '追加した順'));
+  sort.value = conf.sort;
+  v.replaceChildren(h('header', { class: 'top' }, h('h1', {}, '聞き棚'), ib('gear', '設定', settingsDialog), bs.length ? btn('音源を追加', () => pickAudio(), 'primary') : null));
+  if (!bs.length) return v.append(h('div', { class: 'empty' }, h('p', { class: 'lead' }, '棚はまだ空です'), h('p', { class: 'sub' }, 'MP3をまとめて選ぶと、本や教材ごとのまとまりになります。出版社が配布している ZIP も、展開せずにそのまま選べます。'), btn('音源を追加', () => pickAudio(), 'primary')));
+  if (t) v.append(h('button', { class: 'resume', type: 'button', onclick: () => { if (P.id === t.id) { if (au.paused) toggle(); } else { unlock(); load(t.id, true); } openPlayer(); } },
+    coverEl(tb, true), h('span', { class: 't' }, h('small', {}, `続きから　${tb.title}`), h('b', {}, t.name), h('small', { class: 'num' }, `${fmt(t.pos)} / ${fmt(t.dur)}`)), icon('play', 30)));
+  v.append(h('div', { class: 'shelfhead' }, h('span', { class: 'sub' }, `${bs.length}つのまとまり`), sort),
+    h('div', { class: 'grid' }, bs.map(b => { const s = bookStat(b); return h('button', { class: 'book', type: 'button', onclick: () => go('b/' + b.id) }, coverEl(b), h('div', { class: 'name' }, b.title), h('div', { class: 'sub num' }, `${s.n}件・${fmtLong(s.dur)}`), h('div', { class: 'bar' }, h('i', { style: `width:${s.ratio * 100}%` }))); })));
+}
+function viewBook(b) {
+  const s = bookStat(b), ids = trackIds(b), resume = ids.includes(b.last) ? b.last : ids[0];
+  const list = h('ol', { class: 'list' }); let n = 0;
+  for (const it of b.items) {
+    if (E.on) list.append(editRow(b, it));
+    else if (it.t === 'sec') list.append(h('li', { class: 'sec' }, it.name || '（見出し）'));
+    else if (T.has(it.id)) list.append(trackRow(T.get(it.id), ++n));
+  }
+  $('#view').replaceChildren(
+    h('header', { class: 'top', style: 'margin-bottom:4px' }, h('button', { class: 'btn', type: 'button', style: 'display:flex;align-items:center;gap:4px;padding-left:8px', onclick: () => go('') }, icon('back', 18), '棚')),
+    h('section', { class: 'bk' }, coverEl(b), h('div', { style: 'min-width:0' }, h('h1', {}, b.title), b.author ? h('div', { class: 'sub' }, b.author) : null, h('div', { class: 'sub num' }, `${s.n}件・${fmtLong(s.dur)}・${rateText(b.speed)}`), b.memo ? h('p', { class: 'memo' }, b.memo) : null)),
+    h('div', { class: 'acts' },
+      E.on ? btn('整理を終える', () => { E.on = false; E.sel.clear(); render(); }, 'primary') : ids.length ? btn(b.last ? '続きから聞く' : '最初から聞く', () => { if (P.id === resume) { if (au.paused) toggle(); } else { unlock(); load(resume, true); } }, 'primary') : null,
+      E.on ? btn('見出しを追加', () => addHeading(b)) : ids.length ? btn('名前・順番を整理', () => { E.on = true; E.sel.clear(); render(); }) : null,
+      E.on ? null : btn('音源を追加', () => pickAudio(b.id), ids.length ? '' : 'primary'),
+      E.on ? null : btn('表紙と名前', async () => { const r = await bookDialog(b); if (r) { Object.assign(b, { title: r.title, author: r.author, memo: r.memo, cover: r.cover }); await saveBook(b); render(); drawMini(); if (P.id) session(); } }),
+      E.on || !ids.length ? null : btn('書き出す', () => exportBook(b)),
+      E.on ? null : btn('まとまりを削除', () => delBook(b), 'danger')),
+    b.items.length ? list : h('p', { class: 'sub' }, 'このまとまりには、まだ音源がありません。'));
+  markRow(); tick();
+}
+function trackRow(t, n) {
+  return h('li', {}, h('button', { class: 'row' + (t.done ? ' done' : ''), type: 'button', 'data-tr': t.id, 'data-n': String(n), onclick: () => { if (P.id === t.id) toggle(); else { unlock(); load(t.id, true); } } },
+    h('span', { class: 'no num' }, t.done ? icon('check', 18) : String(n)),
+    h('span', { style: 'min-width:0' }, h('span', { class: 'nm' }, t.name), h('span', { class: 'bar', style: `display:${t.pos > 1 ? 'block' : 'none'}` }, h('i', { style: `width:${t.dur ? t.pos / t.dur * 100 : 0}%` }))),
+    h('span', { class: 'sub num' }, fmt(t.dur))));
+}
+function refreshRow(id) { const e = $(`[data-tr="${id}"]`); if (e) { e.parentNode.replaceWith(trackRow(T.get(id), +e.dataset.n)); markRow(); } }
+function markRow() {
+  for (const e of document.querySelectorAll('[data-tr]')) {
+    const c = e.dataset.tr === P.id, t = T.get(e.dataset.tr); e.classList.toggle('cur', c);
+    if (c) e.setAttribute('aria-current', 'true'); else e.removeAttribute('aria-current');
+    $('.no', e).replaceChildren(c ? icon(au.paused ? 'play' : 'pause', 18) : t.done ? icon('check', 18) : e.dataset.n);
+  }
+}
+
+/* ---- 整理（名前・順番・見出し・移動・削除） ---- */
+function editRow(b, it) {
+  const sec = it.t === 'sec', o = sec ? it : T.get(it.id); if (!o) return '';
+  const inp = h('input', { type: 'text', 'aria-label': sec ? '見出しの名前' : '音源の名前', placeholder: sec ? '見出し' : '', onchange: () => {
+    const v = inp.value.trim(); if (!v && !sec) { inp.value = o.name; return; }
+    o.name = v; if (sec) saveBook(b); else { saveTrack(o); if (o.id === P.id) { drawMini(); session(); } }
+  }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { const all = [...document.querySelectorAll('.erow input[type=text]')], x = all[all.indexOf(inp) + 1]; x ? (x.focus(), x.select()) : inp.blur(); } } });
+  inp.value = o.name;
+  const li = h('li', { class: 'erow' + (sec ? ' head' : ''), 'data-it': it.id },
+    h('input', { type: 'checkbox', 'aria-label': '選ぶ', checked: E.sel.has(it.id), onchange: e => { e.target.checked ? E.sel.add(it.id) : E.sel.delete(it.id); drawEbar(b); } }), inp,
+    h('button', { class: 'ib grip', type: 'button', 'aria-label': '順番を変える（上下キーでも動かせます）', title: 'つまんで動かす', onpointerdown: e => dragRow(e, li, b), onkeydown: e => {
+      const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (!d) return; e.preventDefault();
+      const s = d < 0 ? li.previousElementSibling : li.nextElementSibling; if (!s) return;
+      d < 0 ? s.before(li) : s.after(li); e.target.focus(); commitOrder(b);
+    } }, icon('grip')));
+  return li;
+}
+function commitOrder(b) {
+  const m = new Map(b.items.map(i => [i.id, i])), out = [...document.querySelectorAll('[data-it]')].map(e => m.get(e.dataset.it)).filter(Boolean);
+  b.items = out; saveBook(b); prepNext();
+}
+function dragRow(ev, li, b) {
+  if (ev.button) return; ev.preventDefault();
+  const g = ev.currentTarget; g.setPointerCapture(ev.pointerId); li.classList.add('drag');
+  let y = ev.clientY, on = true;
+  const place = () => {
+    for (let p = li.previousElementSibling; p; p = li.previousElementSibling) { const r = p.getBoundingClientRect(); if (y < r.top + r.height / 2) p.before(li); else break; }
+    for (let n = li.nextElementSibling; n; n = li.nextElementSibling) { const r = n.getBoundingClientRect(); if (y > r.top + r.height / 2) n.after(li); else break; }
+  };
+  const loop = () => { if (!on) return; const d = y < 90 ? -9 : y > innerHeight - 170 ? 9 : 0; if (d) { scrollBy(0, d); place(); } requestAnimationFrame(loop); };
+  const mv = e => { y = e.clientY; place(); if (!g.hasPointerCapture(e.pointerId)) try { g.setPointerCapture(e.pointerId); } catch {} };
+  const up = () => { if (!on) return; on = false; li.classList.remove('drag'); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); commitOrder(b); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); loop();
+}
+function drawEbar(b) {
+  const all = b.items.map(i => i.id), sel = all.filter(i => E.sel.has(i)), tr = sel.filter(i => T.has(i)), no = { disabled: !tr.length };
+  $('#ebar').replaceChildren(h('div', {},
+    btn(sel.length === all.length ? '選択を外す' : 'すべて選ぶ', () => { sel.length === all.length ? E.sel.clear() : all.forEach(i => E.sel.add(i)); render(); }),
+    btn('まとめて名付け', async () => { const r = await renameDialog(tr); if (!r) return; for (const [id, n] of r) T.get(id).name = n; await guard(tx(o => { for (const [id] of r) o.put(T.get(id)); }, ['tracks'])); render(); drawMini(); }, '', no),
+    btn('別のまとまりへ', () => moveTracks(b, tr), '', no),
+    btn('未聴に戻す', async () => { if (tr.includes(P.id)) seekTo(0); for (const id of tr) Object.assign(T.get(id), { pos: 0, done: false }); await guard(tx(o => { for (const id of tr) o.put(T.get(id)); }, ['tracks'])); E.sel.clear(); render(); toast('未聴に戻しました'); }, '', no),
+    btn('削除', () => delItems(b, sel, tr), 'danger', { disabled: !sel.length })));
+}
+async function addHeading(b) {
+  const i = b.items.findIndex(x => E.sel.has(x.id)), it = { t: 'sec', id: uid(), name: '' };
+  b.items.splice(i < 0 ? 0 : i, 0, it); E.sel.clear(); await saveBook(b); render();
+  const e = $(`[data-it="${it.id}"] input[type=text]`); e.focus(); e.scrollIntoView({ block: 'center' });
+}
+async function moveTracks(b, ids) {
+  const to = await modal((d, end) => d.append(h('h2', {}, `${ids.length}件を移す先`), h('div', { style: 'display:grid;gap:8px' },
+    [...B.values()].filter(x => x !== b).sort((x, y) => collator.compare(x.title, y.title)).map(x => btn(x.title, () => end(x), '', { style: 'white-space:normal;text-align:left;padding:10px 14px' })), btn('新しいまとまりを作る', () => end('new'), 'primary')), h('div', { class: 'foot' }, btn('やめる', () => end(null)))));
+  if (!to) return;
+  const dst = to === 'new' ? await bookDialog({ title: '', cover: null }) : to; if (!dst) return;
+  const src2 = { ...b, items: b.items.filter(i => !ids.includes(i.id)) }, dst2 = { ...dst, items: [...dst.items, ...ids.map(id => ({ t: 'tr', id }))] };
+  if (ids.includes(b.last)) src2.last = null;
+  try { await tx((bs, ts) => { bs.put(src2); bs.put(dst2); for (const id of ids) ts.put({ ...T.get(id), book: dst2.id }); }, ['books', 'tracks']); } catch (e) { return toast(errText(e)); }
+  Object.assign(b, src2); Object.assign(dst, dst2); B.set(dst.id, dst); for (const id of ids) T.get(id).book = dst.id;
+  if (ids.includes(P.id)) { au.defaultPlaybackRate = au.playbackRate = dst.speed; session(); }
+  E.sel.clear(); render(); drawMini(); prepNext(); toast(`「${dst.title}」へ移しました`);
+}
+function unloadIf(ids) {
+  if (ids.includes(conf.last)) { conf.last = null; saveConf(); }
+  if (!ids.includes(P.id)) return;
+  P.seq++; P.ready = false; P.id = null; P.want = false; P.a = P.b = null; au.pause(); au.removeAttribute('src'); au.load();
+  if (P.url) { URL.revokeObjectURL(P.url); P.url = null; }
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = null;
+}
+async function delItems(b, sel, tr) {
+  if (tr.length && !await ask('音源を削除', `選んだ${tr.length}件の音源をこのアプリから消します。元に戻せません。`, '削除する', true)) return;
+  const next = { ...b, items: b.items.filter(i => !sel.includes(i.id)) }; if (tr.includes(b.last)) next.last = null;
+  try { await tx((bs, ts, a) => { bs.put(next); for (const id of tr) { ts.delete(id); a.delete(id); } }); } catch (e) { return toast(errText(e)); }
+  unloadIf(tr); Object.assign(b, next); for (const id of tr) T.delete(id);
+  E.sel.clear(); if (!b.items.length) E.on = false; render(); drawMini(); prepNext();
+}
+async function delBook(b) {
+  const ids = b.items.filter(i => i.t === 'tr').map(i => i.id);
+  if (!await ask('まとまりを削除', `「${b.title}」と、中の音源${ids.length}件・表紙をこのアプリから消します。元に戻せません。`, '削除する', true)) return;
+  try { await tx((bs, ts, a) => { bs.delete(b.id); for (const id of ids) { ts.delete(id); a.delete(id); } }); } catch (e) { return toast(errText(e)); }
+  unloadIf(ids); for (const id of ids) T.delete(id); b.cover = null; coverURL(b); B.delete(b.id); go(''); render(); drawMini();
+}
+
+/* ========== 全体の操作 ========== */
+addEventListener('hashchange', () => { E.on = false; E.sel.clear(); render(); scrollTo(0, 0); });
+$('#player').addEventListener('click', e => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) e.currentTarget.close(); } });
+addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !P.id || E.on) return;
+  const el = e.target, d = $('dialog[open]');
+  if (d && d.id !== 'player' || el.matches('input:not([type=range]),textarea,select')) return;
+  const range = el.matches('input[type=range]');
+  const f = { ' ': () => toggle(), ArrowLeft: () => skip(-conf.skip), ArrowRight: () => skip(conf.skip), ArrowUp: () => setRate(curB().speed + .05), ArrowDown: () => setRate(curB().speed - .05), n: () => step(1), p: () => step(-1) }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  // ボタンにフォーカスがあるときのスペースは、そのボタンを押す操作として残す
+  if (!f || e.key === ' ' && el.matches('button,a')) return;
+  if (!range && !$('#player').open && /^Arrow(Up|Down)$/.test(e.key)) return; // 一覧ではスクロールを優先
+  e.preventDefault(); f();
+});
+let dragN = 0;
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+addEventListener('dragenter', e => { if (hasFiles(e)) { dragN++; $('#drop').hidden = !!$('dialog[open]'); } });
+addEventListener('dragleave', e => { if (hasFiles(e) && --dragN <= 0) { dragN = 0; $('#drop').hidden = true; } });
+addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); dragN = 0; $('#drop').hidden = true; if ($('dialog[open]')) return; const b = routeBook(); importFiles(e.dataTransfer.files, b && b.id); });
+
+(async () => {
+  try {
+    db = await openDB();
+    for (const b of await getAll('books')) B.set(b.id, b);
+    for (const t of await getAll('tracks')) if (B.has(t.book)) T.set(t.id, t);
+  } catch (e) { console.error(e); $('#view').append('この端末では保存領域を開けませんでした。プライベートブラウズを切って開き直してください。'); return; }
+  if (!T.has(conf.last)) conf.last = null;
+  render();
+  if (conf.last) load(conf.last, false);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
