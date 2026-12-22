@@ -1,6 +1,6 @@
 /* 聞き棚 — オフライン用サービスワーカー
    HTML はネットワーク優先（更新をすぐ反映）、それ以外はキャッシュ優先。 */
-var CACHE = 'kikidana-v1';
+var CACHE = 'kikidana-v2';
 var ASSETS = [
   './',
   './index.html',
@@ -12,7 +12,7 @@ var ASSETS = [
 
 self.addEventListener('install', function(e){
   e.waitUntil(
-    caches.open(CACHE).then(function(c){ return c.addAll(ASSETS); }).then(function(){ return self.skipWaiting(); })
+    caches.open(CACHE).then(function(c){ return c.addAll(ASSETS.map(function(u){ return new Request(u, { cache: 'reload' }); })); }).then(function(){ return self.skipWaiting(); })
   );
 });
 
@@ -32,15 +32,18 @@ self.addEventListener('fetch', function(e){
     (req.headers.get('accept') || '').indexOf('text/html') >= 0;
 
   if(wantsHTML){
-    e.respondWith(
-      fetch(req).then(function(res){
+    // 圏外だけでなく「つながっているのに遅い」ときも、3秒で保存済みの画面に切り替える
+    var saved = function(){ return caches.open(CACHE).then(function(c){ return c.match('./index.html'); }); };
+    var net = fetch(req).then(function(res){
+      if(res.ok && !res.redirected && new URL(req.url).pathname === new URL('./', self.registration.scope).pathname){
         var copy = res.clone();
-        caches.open(CACHE).then(function(c){ c.put('./index.html', copy); });
-        return res;
-      }).catch(function(){
-        return caches.open(CACHE).then(function(c){ return c.match('./index.html'); });
-      })
-    );
+        e.waitUntil(caches.open(CACHE).then(function(c){ return c.put('./index.html', copy); }));
+      }
+      return res;
+    });
+    e.waitUntil(net.catch(function(){}));
+    var slow = new Promise(function(ok){ setTimeout(ok, 3000); }).then(saved).then(function(m){ return m || net; });
+    e.respondWith(Promise.race([net, slow]).catch(function(){ return saved().then(function(m){ return m || Response.error(); }); }));
     return;
   }
 

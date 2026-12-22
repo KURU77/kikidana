@@ -606,12 +606,18 @@ function renameDialog(ids) {
     draw();
   });
 }
+/* 通信なしで使える状態か（アプリ本体が端末に保存され、サービスワーカーが動いているか） */
+async function offlineReady() {
+  try { return !!(navigator.serviceWorker && navigator.serviceWorker.controller && await caches.match(new URL('index.html', location.href.split('#')[0]).href)); } catch { return false; }
+}
 async function settingsDialog() {
+  const off = await offlineReady(); let keep = false; try { keep = await navigator.storage.persisted(); } catch {}
   let use = ''; try { const e = await navigator.storage.estimate(); use = `使用量 ${mb(e.usage)}（この端末の上限の目安 ${mb(e.quota)}）`; } catch {}
   modal((d, end) => {
     const s = h('select', { onchange: () => { conf.skip = +s.value; saveConf(); drawMini(); drawPlayer(); } }, [3, 5, 10, 15, 30].map(n => h('option', { value: String(n) }, n + '秒')));
     s.value = String(conf.skip);
     d.append(h('h2', {}, '設定'), h('label', { class: 'f' }, '戻る・進むボタンの秒数', s),
+      h('p', { style: 'margin:0 0 12px;font-size:14px' }, off ? 'オフライン再生：使えます。取り込んだ音源は、通信がなくても聞けます。' : 'オフライン再生：準備中です。通信できる状態で一度開き直してください。', keep ? '' : h('span', { class: 'sub', style: 'display:block' }, '容量が足りなくなると、ブラウザが音源を消すことがあります。ホーム画面に追加して使うと消えにくくなります。')),
       h('p', { class: 'sub' }, '音源と表紙は、この端末のブラウザの中にだけ保存されます。どこにも送信しません。ブラウザのサイトデータを消すと一緒に消えるので、大事なまとまりは「書き出す」で ZIP に残してください。'),
       h('p', { class: 'sub num' }, use),
       h('p', { class: 'sub' }, 'キーボード：スペースで再生・停止、←→で戻る・進む、↑↓で速さ、N / P で次・前'),
@@ -622,6 +628,8 @@ async function settingsDialog() {
 /* ========== 再生 ========== */
 const au = $('#audio');
 const P = { id: null, ready: false, url: null, next: null, seq: 0, a: null, b: null, want: false, saved: 0, drag: false };
+// iOS：消音スイッチや画面ロックで止まらない「再生」用の音声として扱ってもらう
+if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; } catch {} }
 const curT = () => T.get(P.id), curB = () => { const t = curT(); return t && B.get(t.book); };
 let unlocked = false;
 function unlock() { if (!unlocked) { unlocked = true; if (!au.src) au.play().catch(() => {}); } } // iOS：押した瞬間に一度 play して再生の許可を得る
@@ -647,7 +655,7 @@ function savePos(force) {
 }
 function load(id, play, from) {
   const t = T.get(id); if (!t) return;
-  savePos(); au.pause();
+  savePos(); if (!au.ended) au.pause(); // 終わった直後は止めない（画面オフ中に再生の権利を手放さないため）
   const b = B.get(t.book), seq = ++P.seq;
   P.id = id; P.ready = false; P.a = P.b = null; P.want = play;
   b.last = id; if (play) b.played = Date.now(); saveBook(b);
@@ -660,7 +668,7 @@ function load(id, play, from) {
       if (seq !== P.seq) return;
       if (isFinite(au.duration) && Math.abs(au.duration - t.dur) > .5) { t.dur = au.duration; saveTrack(t); }
       if (start > 0 && start < t.dur - 1) au.currentTime = start;
-      au.playbackRate = b.speed; P.ready = true; tick(); position();
+      au.playbackRate = b.speed; P.ready = true; P.retry = 0; tick(); position();
     };
     if (play) start_(); prepNext();
   };
@@ -720,7 +728,12 @@ au.onended = () => {
   P.ready = false; // 終わった位置を上書きしない
   if (id) { load(id, true, 0); refreshRow(t.id); } else { P.want = false; load(P.id, false, 0); refreshRow(t.id); }
 };
-au.onerror = () => { if (au.getAttribute('src')) toast('この音源は再生できませんでした'); };
+// 長く止めている間に OS が音源を手放すことがあるので、一度だけ端末内の保存から開き直す
+au.onerror = () => {
+  if (!au.getAttribute('src') || !P.id) return;
+  if (P.retry) { P.want = false; return toast('この音源は再生できませんでした'); }
+  P.retry = 1; const pos = P.ready ? au.currentTime : null; P.ready = false; load(P.id, P.want, pos || null);
+};
 document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(); });
 addEventListener('pagehide', () => savePos());
 
@@ -968,7 +981,7 @@ addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); dr
   if (!T.has(conf.last)) conf.last = null;
   render();
   if (conf.last) load(conf.last, false);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
 </body>
