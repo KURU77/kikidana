@@ -1,6 +1,6 @@
 /* 聞き棚 — オフライン用サービスワーカー
    HTML はネットワーク優先（更新をすぐ反映）、それ以外はキャッシュ優先。 */
-var CACHE = 'kikidana-v2';
+var CACHE = 'kikidana-v3';
 var ASSETS = [
   './',
   './index.html',
@@ -10,9 +10,38 @@ var ASSETS = [
   './icons/apple-touch-icon.png'
 ];
 
+/* アプリの画面（index.html）の控え。
+   同じドメインの別アプリがキャッシュをまとめて消すことがあるので、IndexedDB にも置いておく。 */
+function shell(mode, fn){
+  return new Promise(function(ok, ng){
+    var r = indexedDB.open('kikidana-shell', 1);
+    r.onupgradeneeded = function(){ r.result.createObjectStore('f'); };
+    r.onerror = function(){ ng(r.error); };
+    r.onsuccess = function(){
+      var d = r.result, t = d.transaction('f', mode), q = fn(t.objectStore('f'));
+      t.oncomplete = function(){ d.close(); ok(q.result); };
+      t.onabort = function(){ d.close(); ng(t.error); };
+    };
+  });
+}
+function keep(res){
+  var forText = res.clone();
+  return Promise.all([
+    caches.open(CACHE).then(function(c){ return c.put('./index.html', res); }),
+    forText.text().then(function(html){ return shell('readwrite', function(s){ return s.put(html, 'index.html'); }); })
+  ]);
+}
+function saved(){
+  return caches.open(CACHE).then(function(c){ return c.match('./index.html'); }).catch(function(){}).then(function(m){
+    return m || shell('readonly', function(s){ return s.get('index.html'); }).then(function(html){
+      return html ? new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }) : undefined;
+    });
+  });
+}
+
 self.addEventListener('install', function(e){
   e.waitUntil(
-    caches.open(CACHE).then(function(c){ return c.addAll(ASSETS.map(function(u){ return new Request(u, { cache: 'reload' }); })); }).then(function(){ return self.skipWaiting(); })
+    caches.open(CACHE).then(function(c){ return c.addAll(ASSETS.map(function(u){ return new Request(u, { cache: 'reload' }); })).then(function(){ return c.match('./index.html'); }); }).then(keep).then(function(){ return self.skipWaiting(); })
   );
 });
 
@@ -33,11 +62,10 @@ self.addEventListener('fetch', function(e){
 
   if(wantsHTML){
     // 圏外だけでなく「つながっているのに遅い」ときも、3秒で保存済みの画面に切り替える
-    var saved = function(){ return caches.open(CACHE).then(function(c){ return c.match('./index.html'); }); };
     var net = fetch(req).then(function(res){
       if(res.ok && !res.redirected && new URL(req.url).pathname === new URL('./', self.registration.scope).pathname){
         var copy = res.clone();
-        e.waitUntil(caches.open(CACHE).then(function(c){ return c.put('./index.html', copy); }));
+        e.waitUntil(keep(copy));
       }
       return res;
     });

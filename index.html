@@ -608,7 +608,11 @@ function renameDialog(ids) {
 }
 /* 通信なしで使える状態か（アプリ本体が端末に保存され、サービスワーカーが動いているか） */
 async function offlineReady() {
-  try { return !!(navigator.serviceWorker && navigator.serviceWorker.controller && await caches.match(new URL('index.html', location.href.split('#')[0]).href)); } catch { return false; }
+  try {
+    if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return false;
+    if (await caches.match(new URL('index.html', location.href.split('#')[0]).href)) return true;
+    return (await indexedDB.databases()).some(d => d.name === 'kikidana-shell'); // キャッシュを消されたときの控え
+  } catch { return false; }
 }
 async function settingsDialog() {
   const off = await offlineReady(); let keep = false; try { keep = await navigator.storage.persisted(); } catch {}
